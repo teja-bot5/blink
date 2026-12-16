@@ -2,7 +2,7 @@
 
 Point your phone at a laptop screen and the page, or the YouTube video at the same second, opens on the phone. Nothing visible: the screen carries the link in a faint blue-channel flicker that a camera can read and eyes can't.
 
-- `extension/` — Chrome extension (sender). Alt+B or the popup starts beaming the current tab.
+- `extension/` — Chrome extension (sender). Alt+B (or the popup) starts and stops beaming the current tab.
 - `app/` — phone receiver (served from GitHub Pages, loaded by the Android app).
 - `android/` — thin Android shell (camera permission + WebView, falls back to a bundled copy offline).
 - `shared/` — codec, decoder and relay shared by both sides.
@@ -19,7 +19,7 @@ Research this builds on: HiLight (MobiSys '15), InFrame++ (MobiSys '15), ChromaC
 
 ## Develop
 - Phone app: edit `app/`, push to `main`. GitHub Actions tests it and deploys to Pages; reopen the app on the phone.
-- Extension: clone this repo, load `extension/` unpacked once in Chrome, then run `tools\setup-autoupdate.cmd` once (Windows). A hidden scheduled task pulls the repo every 5 minutes and the extension reloads itself when its files change (not while beaming). Each push also refreshes the `extension-latest` release zip.
+- Extension: clone this repo, load `extension/` unpacked once in Chrome. To update, double-click `Update Blink.cmd` (git pull); the extension sees its files change and reloads itself within a minute. Each push also refreshes the `extension-latest` release zip.
 - Decoder/codec: edit `shared/`, run `tools/sync.sh`, then `node tests/test.js`.
 - Android shell: `cd android && npm ci && sh build.sh` (needs Java and the signing key). CI builds `apk-latest` when `android/` changes.
 - Phone debug log: tap the camera view 5 times while scanning, then "Copy log".
