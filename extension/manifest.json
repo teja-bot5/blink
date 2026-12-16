@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Blink",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Point your phone at this screen. The page jumps to your phone, invisibly.",
   "action": {
     "default_popup": "popup.html",
@@ -22,7 +22,8 @@
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "commands": {
     "toggle-beam": {

@@ -39,3 +39,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   })();
   return true;
 });
+
+// ---- self-update: G:\blink is kept fresh by a scheduled `git pull` (tools/setup-autoupdate.cmd).
+// An unpacked extension serves its files straight from disk, so we compare them with what was
+// loaded and reload ourselves when they change (never in the middle of a beam).
+const FILES = ['manifest.json', 'background.js', 'beam.js', 'codec.js', 'relay.js', 'popup.html', 'popup.js'];
+async function snapshot() {
+  const parts = await Promise.all(FILES.map(f => fetch(chrome.runtime.getURL(f), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')));
+  return parts.join('\u0000');
+}
+async function remember() { await chrome.storage.local.set({ loadedSnap: await snapshot() }); }
+async function anyBeaming() {
+  const tabs = await chrome.tabs.query({});
+  for (const t of tabs) {
+    if (!t.id || !t.url || BAD.test(t.url)) continue;
+    try { const [r] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => !!(window.__blink && window.__blink.state().on) }); if (r && r.result) return true; } catch (e) { }
+  }
+  return false;
+}
+chrome.runtime.onInstalled.addListener(remember);  // fires on load and on every reload
+chrome.runtime.onStartup.addListener(remember);    // Chrome start loads the files fresh from disk
+chrome.alarms.create('selfupdate', { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener(async a => {
+  if (a.name !== 'selfupdate') return;
+  const { loadedSnap } = await chrome.storage.local.get('loadedSnap');
+  const now = await snapshot();
+  if (!loadedSnap) return chrome.storage.local.set({ loadedSnap: now });
+  if (now !== loadedSnap && !(await anyBeaming())) chrome.runtime.reload();
+});
