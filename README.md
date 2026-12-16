@@ -19,7 +19,7 @@ Research this builds on: HiLight (MobiSys '15), InFrame++ (MobiSys '15), ChromaC
 
 ## Develop
 - Phone app: edit `app/`, push to `main`. GitHub Actions tests it and deploys to Pages; reopen the app on the phone.
-- Extension: clone this repo, load `extension/` unpacked once in Chrome. After that: `git pull`, then press reload on chrome://extensions. Each push also refreshes the `extension-latest` release zip.
+- Extension: clone this repo, load `extension/` unpacked once in Chrome, then run `tools\setup-autoupdate.cmd` once (Windows). A hidden scheduled task pulls the repo every 5 minutes and the extension reloads itself when its files change (not while beaming). Each push also refreshes the `extension-latest` release zip.
 - Decoder/codec: edit `shared/`, run `tools/sync.sh`, then `node tests/test.js`.
 - Android shell: `cd android && npm ci && sh build.sh` (needs Java and the signing key). CI builds `apk-latest` when `android/` changes.
 - Phone debug log: tap the camera view 5 times while scanning, then "Copy log".
