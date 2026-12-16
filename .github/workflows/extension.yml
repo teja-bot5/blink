@@ -1,0 +1,26 @@
+# Zips extension/ and puts it on the rolling "extension-latest" release.
+name: Extension
+on:
+  push:
+    branches: [main]
+    paths: ['extension/**', 'shared/**', '.github/workflows/extension.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: SKIP_SIM=1 node tests/test.js
+      - name: Zip
+        run: |
+          V=$(node -p "require('./extension/manifest.json').version")
+          echo "V=$V" >> $GITHUB_ENV
+          mkdir -p dist && (cd extension && zip -qr ../dist/Blink-extension.zip .)
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete extension-latest -y --cleanup-tag || true
+          gh release create extension-latest dist/Blink-extension.zip --title "Extension v$V (${GITHUB_SHA::7})" --notes "Unzip, then chrome://extensions → Developer mode → Load unpacked. If you load it from a git clone instead, just git pull and press reload." --latest=false

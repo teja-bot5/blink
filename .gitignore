@@ -3,3 +3,7 @@ android/keys/
 sim/pages/*.rgb
 sim/out/
 node_modules/
+android/node_modules/
+android/app/assets/www/
+android/Blink.apk
+dist/

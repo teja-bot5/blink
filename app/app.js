@@ -8,6 +8,7 @@
   let status = { stage: 'search', quad: null, quality: 0, progress: 0 }, shown = null, quadS = null, lastOpen = { key: '', t: 0 }, cdTimer = 0, running = false, inflight = 0;
   const params = new URLSearchParams(location.search), demo = params.get('demo');
   const native = window.BlinkNative;
+  const PLAIN = true; // plain camera view, no brackets or scanning animation
   // ---------- debug log (tap the status pill 5 times) ----------
   const LOG = { build: 'v2.0', ua: navigator.userAgent, scans: [] }; window.__blinkLog = LOG; let scan = null, frameTimes = [];
   const newScan = () => { scan = { start: Date.now(), camMs: null, fps: null, track: null, lockMs: null, decodeMs: null, relayMs: null, openMs: null, frames: 0, workerMs: 0, result: null, error: null }; LOG.scans.push(scan); if (LOG.scans.length > 20) LOG.scans.shift(); };
@@ -145,7 +146,7 @@
   // ---------- debug panel ----------
   let taps = [];
   const tapper = () => { const n = performance.now(); taps = taps.filter(t => n - t < 2000); taps.push(n); if (taps.length >= 5) { taps = []; openDbg(); } };
-  $('pill').addEventListener('click', tapper); document.querySelector('.logo').addEventListener('click', tapper);
+  $('pill').addEventListener('click', tapper); v.addEventListener('click', tapper); $('hud').addEventListener('click', tapper); document.querySelector('.logo').addEventListener('click', tapper);
   const dbgText = () => JSON.stringify(LOG, null, 1);
   function openDbg() { $('dbg').classList.remove('hidden'); $('dbgTxt').textContent = dbgText(); }
   $('dbgClose').onclick = () => $('dbg').classList.add('hidden');
@@ -162,6 +163,7 @@
     const dpr = devicePixelRatio || 1, sw = innerWidth, sh = innerHeight;
     if (hud.width !== sw * dpr) { hud.width = sw * dpr; hud.height = sh * dpr; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, sw, sh);
+    if (PLAIN && !demo) { requestAnimationFrame(draw); return; } // plain camera: no scanning overlay
     const st = demo ? demoStatus : status, done = !!shown || st.stage === 'done';
     // target quad
     let target;

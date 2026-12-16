@@ -1,0 +1,34 @@
+# Publishes app/ to https://teja-bot5.github.io/blink/app/ — the Android app loads it from there,
+# so every push to main updates the phone app without a new APK. Only deploys if the tests pass.
+name: Deploy app
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'shared/**', 'index.html', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tests/test.js
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}app/' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site
+        run: |
+          mkdir -p _site && cp -r app _site/app && cp index.html _site/ && touch _site/.nojekyll
+          # stamp the build so the debug log shows which version the phone is running
+          sed -i "s/build: 'v2.0'/build: 'v2.0+${GITHUB_SHA::7}'/" _site/app/app.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: d
+        uses: actions/deploy-pages@v4

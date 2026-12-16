@@ -1,0 +1,17 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Syntax check
+        run: for f in shared/*.js app/*.js extension/*.js sim/*.js; do node --check "$f"; done
+      - name: Manifests parse
+        run: node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json'));JSON.parse(require('fs').readFileSync('app/manifest.json'))"
+      - name: Tests (codec, relay, shared copies, camera simulation)
+        run: node tests/test.js
