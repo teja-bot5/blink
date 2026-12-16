@@ -27,8 +27,8 @@ jobs:
           mkdir -p _site && cp -r app _site/app && cp index.html _site/ && touch _site/.nojekyll
           # stamp the build so the debug log shows which version the phone is running
           sed -i "s/build: '\(v[0-9.]*\)'/build: '\1+${GITHUB_SHA::7}'/" _site/app/app.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with: { path: _site }
       - id: d
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
