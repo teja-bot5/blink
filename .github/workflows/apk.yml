@@ -18,12 +18,15 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - name: Check signing secrets
+        id: keys
         env: { K: '${{ secrets.BLINK_KEY_PEM }}' }
-        run: if [ -z "$K" ]; then echo "::error::Add the BLINK_KEY_PEM and BLINK_CERT_PEM repo secrets first"; exit 1; fi
+        run: if [ -z "$K" ]; then echo "::notice::No signing secrets yet, skipping the APK build"; echo "ok=no" >> "$GITHUB_OUTPUT"; else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
       - name: Build
+        if: steps.keys.outputs.ok == 'yes'
         env: { BLINK_KEY_PEM: '${{ secrets.BLINK_KEY_PEM }}', BLINK_CERT_PEM: '${{ secrets.BLINK_CERT_PEM }}' }
         run: cd android && npm ci && sh build.sh
       - name: Publish release
+        if: steps.keys.outputs.ok == 'yes'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           V=$(grep versionName android/app/apktool.yml | awk '{print $2}')
