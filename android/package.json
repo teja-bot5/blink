@@ -1,0 +1,2 @@
+{ "name": "blink-android", "private": true, "type": "module",
+  "dependencies": { "apktool-jar": "2.4.1", "apk_sign_ts": "1.0.1" } }

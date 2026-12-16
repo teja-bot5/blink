@@ -8,7 +8,7 @@ function run(opt) {
   if (opt.sym) C.setTiming(opt.sym);
   const o = Object.assign({ page: 'article', A: 0.06, B: 0.06, secs: 6, shake: 2.5, fill: 0.7, tilt: 0.06, skew: 22, exp: 16, fps: 30, noise: 2.0, seed: 1, video: null, payload: null, dump: false, verbose: false, dropAfter: Infinity }, opt);
   let seed = o.seed; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const SW = 1280, SH = 800, page = fs.readFileSync(__dirname + '/pages/' + o.page + '.rgb');
+  const SW = 1280, SH = 800, page = (() => { const f = __dirname + '/pages/' + o.page + '.rgb'; return fs.existsSync(f) ? fs.readFileSync(f) : require('zlib').gunzipSync(fs.readFileSync(f + '.gz')); })();
   const video = o.video; // [x,y,w,h]
   // transmitter + dead cells over video
   const CODE = Uint8Array.from([0x3a, 0x91, 0x07, 0xc4, 0x5e, 0xb2]);

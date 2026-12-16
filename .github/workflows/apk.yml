@@ -1,0 +1,31 @@
+# Builds and signs the Android shell and puts it on the rolling "apk-latest" release.
+# The shell rarely changes (the app itself is served from Pages), so this runs only when android/ changes.
+# Needs repo secrets BLINK_KEY_PEM and BLINK_CERT_PEM (the same key as the installed app, or Android refuses the update).
+name: APK
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Check signing secrets
+        env: { K: '${{ secrets.BLINK_KEY_PEM }}' }
+        run: if [ -z "$K" ]; then echo "::error::Add the BLINK_KEY_PEM and BLINK_CERT_PEM repo secrets first"; exit 1; fi
+      - name: Build
+        env: { BLINK_KEY_PEM: '${{ secrets.BLINK_KEY_PEM }}', BLINK_CERT_PEM: '${{ secrets.BLINK_CERT_PEM }}' }
+        run: cd android && npm ci && sh build.sh
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(grep versionName android/app/apktool.yml | awk '{print $2}')
+          gh release delete apk-latest -y --cleanup-tag || true
+          gh release create apk-latest android/Blink.apk --title "Android v$V (${GITHUB_SHA::7})" --notes "Install over the existing Blink app." --latest=false

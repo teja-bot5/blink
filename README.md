@@ -16,3 +16,10 @@ Point your phone at a laptop screen and the page, or the YouTube video at the sa
 If the relay can't be reached the extension falls back to sending the full URL in the light (slower, about 1.5 s).
 
 Research this builds on: HiLight (MobiSys '15), InFrame++ (MobiSys '15), ChromaCode (MobiCom '18), DeepLight (IPSN '21).
+
+## Develop
+- Phone app: edit `app/`, push to `main`. GitHub Actions tests it and deploys to Pages; reopen the app on the phone.
+- Extension: clone this repo, load `extension/` unpacked once in Chrome. After that: `git pull`, then press reload on chrome://extensions. Each push also refreshes the `extension-latest` release zip.
+- Decoder/codec: edit `shared/`, run `tools/sync.sh`, then `node tests/test.js`.
+- Android shell: `cd android && npm ci && sh build.sh` (needs Java and the signing key). CI builds `apk-latest` when `android/` changes.
+- Phone debug log: tap the camera view 5 times while scanning, then "Copy log".
