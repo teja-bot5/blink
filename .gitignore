@@ -1,0 +1,5 @@
+android/keys/
+*.apk
+sim/pages/*.rgb
+sim/out/
+node_modules/

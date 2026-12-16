@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Blink</title><style>
+@font-face{font-family:Inter;src:url(fonts/inter500.woff2);font-weight:500}@font-face{font-family:Inter;src:url(fonts/inter600.woff2);font-weight:600}
+@font-face{font-family:Inter;src:url(fonts/inter700.woff2);font-weight:700}@font-face{font-family:Inter;src:url(fonts/inter800.woff2);font-weight:800}
+:root{--bg:#0B0B0C;--ink:#F2F2F2;--mute:rgba(255,255,255,.6);--line:rgba(255,255,255,.12);--acc:#4F7CFF}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:370px;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg) radial-gradient(70% 40% at 50% -15%,rgba(255,255,255,.07),transparent 70%);-webkit-font-smoothing:antialiased;overflow:hidden;position:relative}
+body::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.3px);background-size:22px 22px;pointer-events:none}
+.wrap{position:relative;padding:16px 18px 18px}
+header{display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.02em}
+.logo i{width:30px;height:30px;border-radius:9px;background:var(--ink);display:grid;place-items:center}
+.keys{font:600 12px Inter;color:var(--mute);background:none;border:0;cursor:pointer;display:flex;gap:4px;align-items:center}.keys .set{color:#fff;height:28px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.12)}
+kbd{font:700 12px Inter;background:rgba(255,255,255,.14);border-radius:7px;padding:3px 7px;color:#fff;margin:0 1px}
+h2{font-size:25px;font-weight:800;letter-spacing:-.03em;line-height:1.15;text-align:center;margin:30px 0 18px}
+.bar{display:flex;align-items:center;gap:12px;height:52px;padding:0 18px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.bar svg{flex:none}
+.title{flex:1;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;justify-content:center;align-items:center;gap:10px;font-size:14px;font-weight:600;margin-top:18px;flex-wrap:wrap}
+.meta .sep{width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.5)}
+.chip{display:flex;align-items:center;gap:7px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.4);flex:none}
+.chip.on{color:#fff}.chip.on .dot{background:var(--acc);animation:p 1.2s ease-in-out infinite}
+@keyframes p{50%{box-shadow:0 0 0 5px rgba(79,124,255,.25)}}
+.btns{display:flex;gap:10px;margin-top:22px}
+.go{flex:1;height:56px;border:0;border-radius:999px;background:var(--ink);color:#000;font:700 17px Inter;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:transform .15s}
+.go:active{transform:scale(.98)}.go:disabled{opacity:.35;cursor:default}
+.seg{height:56px;border-radius:999px;display:flex;align-items:center;padding:0 4px;background:rgba(30,31,34,.8);border:1px solid var(--line)}
+.seg button{height:46px;padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);font:600 12px Inter;cursor:pointer}
+.seg button:hover{color:#fff}.seg button.sel{background:rgba(255,255,255,.14);color:#fff}
+.foot{margin-top:14px;font-size:12px;color:var(--mute);font-weight:500;line-height:1.5;text-align:center}
+.err{margin-top:10px;font-size:12px;color:#FCA5A5;font-weight:600;display:none;text-align:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div class="wrap">
+<header><div class="logo"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6" fill="#000"/></svg></i>Blink</div><button class="keys" id="keys" title="Change shortcut"></button></header>
+<h2 id="head">Send this tab to your phone</h2>
+<div class="bar"><svg id="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg><span class="title" id="title">…</span></div>
+<div class="meta"><span id="kind">Website</span><i class="sep"></i><span id="mode">Encrypted</span><i class="sep"></i><span class="chip" id="chip"><span class="dot"></span><span id="state">Idle</span></span></div>
+<div class="btns"><button class="go" id="go"><svg id="icoGo" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg><svg id="icoStop" width="14" height="14" viewBox="0 0 14 14" style="display:none"><rect width="14" height="14" rx="3" fill="#000"/></svg><span id="goTxt">Beam</span></button>
+<div class="seg" id="seg" title="Invisibility"><button data-a="0.025">Max</button><button data-a="0.035">Balanced</button><button data-a="0.05">Fast</button></div></div>
+<div class="err" id="err"></div>
+<div class="foot" id="foot">Nothing shows on the page. Point the Blink app at this screen.<br>Invisibility: <span id="ampTxt">Balanced</span></div>
+</div>
+<script src="popup.js"></script></body></html>
