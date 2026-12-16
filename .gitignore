@@ -7,3 +7,4 @@ android/node_modules/
 android/app/assets/www/
 android/Blink.apk
 dist/
+android/app/build/
