@@ -10,7 +10,7 @@
   const native = window.BlinkNative;
   const PLAIN = true; // plain camera view, no brackets or scanning animation
   // ---------- debug log (tap the status pill 5 times) ----------
-  const LOG = { build: 'v2.0', ua: navigator.userAgent, scans: [] }; window.__blinkLog = LOG; let scan = null, frameTimes = [];
+  const LOG = { build: 'v2.1', ua: navigator.userAgent, scans: [] }; window.__blinkLog = LOG; let scan = null, frameTimes = [];
   const newScan = () => { scan = { start: Date.now(), camMs: null, fps: null, track: null, lockMs: null, decodeMs: null, relayMs: null, openMs: null, frames: 0, workerMs: 0, result: null, error: null }; LOG.scans.push(scan); if (LOG.scans.length > 20) LOG.scans.shift(); };
   function fitDecoder() { // keep the decoder canvas in the camera's orientation
     const pw = v.videoWidth >= v.videoHeight ? 160 : 120, ph = pw === 160 ? 120 : 160;
@@ -83,7 +83,8 @@
   }
   function onResult(r) {
     const key = r.kind === 'code' ? 'code:' + r.code : r.kind === 'yt' ? 'yt:' + r.id : r.url;
-    if (key === lastOpen.key && performance.now() - lastOpen.t < 5000) { resetDecoder(); return; }
+    // a beam's code is new every time the laptop starts beaming, so one already opened is never auto-opened again (coming back from YouTube with the beam still on)
+    if (key === lastOpen.key && (r.kind === 'code' || performance.now() - lastOpen.t < 5000)) { resetDecoder(); return; }
     shown = { r, at: performance.now(), key, code: r.kind === 'code' ? r.code : null };
     try { navigator.vibrate && navigator.vibrate(22); } catch (e) { }
     $('sheet').classList.add('in');
@@ -147,7 +148,16 @@
   let taps = [];
   const tapper = () => { const n = performance.now(); taps = taps.filter(t => n - t < 2000); taps.push(n); if (taps.length >= 5) { taps = []; openDbg(); } };
   $('pill').addEventListener('click', tapper); v.addEventListener('click', tapper); $('hud').addEventListener('click', tapper); document.querySelector('.logo').addEventListener('click', tapper);
-  const dbgText = () => JSON.stringify(LOG, null, 1);
+  // one short line per scan, easy to paste into a chat
+  const dbgText = () => {
+    const f = (v, u = 'ms') => v === null || v === undefined ? '–' : v + u;
+    const lines = LOG.scans.filter(s => s.frames > 3 || s.result || s.error).map((s, i) => {
+      const st = s.track && s.track.settings || {};
+      return '#' + (i + 1) + ' ' + (s.result || 'none') + ' | cam ' + f(s.camMs) + ' | fps ' + f(s.fps, '') + (st.width ? ' @' + st.width + 'x' + st.height + ' max' + (s.track.fpsMax || '?') : '') +
+        ' | lock ' + f(s.lockMs) + ' | decode ' + f(s.decodeMs) + ' | relay ' + f(s.relayMs) + ' | open ' + f(s.openMs) + ' | worker ' + f(s.workerMs) + (s.error ? ' | err ' + s.error : '');
+    });
+    return 'Blink ' + LOG.build + ' | ' + (navigator.userAgent.match(/Android [\d.]+; [^)]+/) || [navigator.userAgent.slice(0, 60)])[0] + '\n' + (lines.join('\n') || 'no scans yet');
+  };
   function openDbg() { $('dbg').classList.remove('hidden'); $('dbgTxt').textContent = dbgText(); }
   $('dbgClose').onclick = () => $('dbg').classList.add('hidden');
   $('dbgCopy').onclick = () => { const t = dbgText(); try { navigator.clipboard.writeText(t).catch(() => fallbackCopy(t)); } catch (e) { fallbackCopy(t); } $('dbgCopy').textContent = 'Copied'; setTimeout(() => $('dbgCopy').textContent = 'Copy log', 1200); };

@@ -72,7 +72,7 @@ b{font-weight:800;letter-spacing:-.01em}
 .sweep{position:fixed;top:0;bottom:0;left:0;width:2px;background:linear-gradient(#4F7CFF,#9DB5FF);opacity:.9;animation:w .75s cubic-bezier(.6,0,.2,1) forwards}
 @keyframes w{from{transform:translateX(0)}to{transform:translateX(100vw);opacity:0}}
 @media (prefers-reduced-motion:reduce){.d,.sweep{animation:none}.sweep{display:none}}
-</style><div class="sweep"></div><div class="p"><span class="d"></span><b>Beaming</b><span class="l"></span><span class="k"><span>Esc</span></span></div>`;
+</style><div class="p"><span class="d"></span><b>Beaming</b><span class="l"></span><span class="k"><span>Alt</span><span>B</span></span></div>`;
     document.documentElement.appendChild(host);
     requestAnimationFrame(() => requestAnimationFrame(() => sh.querySelector('.p').classList.add('in')));
     return { host, sh, lab: sh.querySelector('.l') };
@@ -107,7 +107,6 @@ b{font-weight:800;letter-spacing:-.01em}
     hostM.remove(); hostS.remove();
     const p = hud.sh.querySelector('.p'); p.classList.remove('in'); const h = hud.host; setTimeout(() => h.remove(), 500);
   }
-  addEventListener('keydown', e => { if (on && e.key === 'Escape') stop(); }, true);
   window.__blink = {
     toggle(want, a) { const w = want === null || want === undefined ? !on : want; w ? start(a) : stop(); return on; },
     state() { return { on, mode, info: tx && tx.payloadInfo ? label(tx.payloadInfo) : null }; },
