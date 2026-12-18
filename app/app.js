@@ -10,7 +10,7 @@
   const native = window.BlinkNative;
   const PLAIN = true; // plain camera view, no brackets or scanning animation
   // ---------- debug log (tap the status pill 5 times) ----------
-  const LOG = { build: 'v2.1', ua: navigator.userAgent, scans: [] }; window.__blinkLog = LOG; let scan = null, frameTimes = [];
+  const LOG = { build: 'v2.2', ua: navigator.userAgent, scans: [] }; window.__blinkLog = LOG; let scan = null, frameTimes = [];
   const newScan = () => { scan = { start: Date.now(), camMs: null, fps: null, track: null, lockMs: null, decodeMs: null, relayMs: null, openMs: null, frames: 0, workerMs: 0, result: null, error: null }; LOG.scans.push(scan); if (LOG.scans.length > 20) LOG.scans.shift(); };
   function fitDecoder() { // keep the decoder canvas in the camera's orientation
     const pw = v.videoWidth >= v.videoHeight ? 160 : 120, ph = pw === 160 ? 120 : 160;
@@ -53,8 +53,12 @@
     if (scan && !scan.t0) scan.t0 = t;
     if (inflight > 6) return; // worker is behind: drop rather than queue
     gctx.drawImage(v, 0, 0, W, H);
-    const img = gctx.getImageData(0, 0, W, H);
-    inflight++; worker.postMessage({ rgba: img.data.buffer, t }, [img.data.buffer]);
+    const img = gctx.getImageData(0, 0, W, H), msg = { rgba: img.data.buffer, t }, tx = [img.data.buffer];
+    if (status.wantZoom) { // far screen: also send the centre of the camera image at 2x
+      const vw = v.videoWidth, vh = v.videoHeight; gctx.drawImage(v, vw / 4, vh / 4, vw / 2, vh / 2, 0, 0, W, H);
+      const z = gctx.getImageData(0, 0, W, H); msg.zoom = z.data.buffer; tx.push(z.data.buffer); if (scan) scan.zoom = true;
+    }
+    inflight++; worker.postMessage(msg, tx);
   }
 
   // ---------- results ----------
@@ -62,18 +66,24 @@
   const ICON_YT = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
   const ICON_WEB = '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>';
   const ICON_PLAY = '<path d="M7 4.5v15l12.5-7.5z"/>', ICON_ARROW = '<path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
+  // YouTube's t= takes whole seconds: round (flooring made the phone ~0.5 s late on average)
   function urlFor(r, at) {
-    if (r.kind === 'yt') { const t = r.playing ? r.tNow + (performance.now() - at) / 1000 * (r.rate || 1) : r.tNow; return 'https://www.youtube.com/watch?v=' + r.id + '&t=' + Math.max(0, Math.floor(t)) + 's'; }
+    if (r.kind === 'yt') { const t = r.playing ? r.tNow + (performance.now() - at) / 1000 * (r.rate || 1) : r.tNow; return 'https://www.youtube.com/watch?v=' + r.id + '&t=' + Math.max(0, Math.round(t)) + 's'; }
     return r.url;
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // the light gave us a code: pull the encrypted details from the relay (the laptop may still be publishing)
+  // one long-poll request: returns at once if the laptop already published, or waits for it (6 s deadline).
+  // A network error gets one quick retry. Keeps the phone to 1-2 relay requests per scan (ntfy rate limits).
   async function resolveCode(code) {
-    const t0 = performance.now();
-    for (const wait of [0, 250, 500, 900, 1500, 2500]) {
-      if (wait) await sleep(wait);
+    const t0 = performance.now(), deadline = t0 + 6000;
+    for (let attempt = 0; attempt < 2; attempt++) {
       if (!shown || shown.code !== code) return null;
-      try { const d = await BlinkRelay.fetchLatest(code); if (d) { if (scan) scan.relayMs = Math.round(performance.now() - t0); return d; } } catch (e) { if (scan) scan.error = 'relay: ' + (e && e.message || e); }
+      try {
+        const d = await BlinkRelay.waitFor(code, null, Math.max(500, deadline - performance.now()));
+        if (d) { if (scan) scan.relayMs = Math.round(performance.now() - t0); return d; }
+        if (scan) scan.error = 'relay: no details for this code'; return null;
+      } catch (e) { if (scan) scan.error = 'relay: ' + (e && e.message || e); await sleep(600); }
     }
     return null;
   }
@@ -112,8 +122,8 @@
       $('t2').textContent = r.url.replace(/^https?:\/\//, ''); $('openTxt').textContent = 'Open'; $('openIco').innerHTML = ICON_ARROW;
     }
     $('cdTxt').textContent = 'Opening…';
-    const cd = $('cd'); cd.style.transition = 'none'; cd.style.transform = 'scaleX(0)'; cd.getBoundingClientRect(); cd.style.transition = 'transform .35s linear'; cd.style.transform = 'scaleX(1)';
-    clearTimeout(cdTimer); cdTimer = setTimeout(openNow, 380);
+    const cd = $('cd'); cd.style.transition = 'none'; cd.style.transform = 'scaleX(0)'; cd.getBoundingClientRect(); cd.style.transition = 'transform .15s linear'; cd.style.transform = 'scaleX(1)';
+    clearTimeout(cdTimer); cdTimer = setTimeout(openNow, 150); // just long enough to see "Got it"
   }
   function openNow() {
     if (!shown) return; clearTimeout(cdTimer);
@@ -154,7 +164,7 @@
     const lines = LOG.scans.filter(s => s.frames > 3 || s.result || s.error).map((s, i) => {
       const st = s.track && s.track.settings || {};
       return '#' + (i + 1) + ' ' + (s.result || 'none') + ' | cam ' + f(s.camMs) + ' | fps ' + f(s.fps, '') + (st.width ? ' @' + st.width + 'x' + st.height + ' max' + (s.track.fpsMax || '?') : '') +
-        ' | lock ' + f(s.lockMs) + ' | decode ' + f(s.decodeMs) + ' | relay ' + f(s.relayMs) + ' | open ' + f(s.openMs) + ' | worker ' + f(s.workerMs) + (s.error ? ' | err ' + s.error : '');
+        ' | lock ' + f(s.lockMs) + ' | decode ' + f(s.decodeMs) + ' | relay ' + f(s.relayMs) + ' | open ' + f(s.openMs) + ' | worker ' + f(s.workerMs) + (s.zoom ? ' | zoom' : '') + (s.error ? ' | err ' + s.error : '');
     });
     return 'Blink ' + LOG.build + ' | ' + (navigator.userAgent.match(/Android [\d.]+; [^)]+/) || [navigator.userAgent.slice(0, 60)])[0] + '\n' + (lines.join('\n') || 'no scans yet');
   };

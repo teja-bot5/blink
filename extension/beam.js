@@ -5,7 +5,7 @@
 (() => {
   if (window.__blink) return;
   const C = window.BlinkCodec;
-  let hk = 0, on = false, amp = 0.035, raf = 0, tx = null, hostM, hostS, hud, cvM, cvS, ctxM, ctxS, stopTimer = 0, lastLabel = '';
+  let ready = false, hk = 0, on = false, amp = 0.035, raf = 0, tx = null, hostM, hostS, hud, cvM, cvS, ctxM, ctxS, stopTimer = 0, lastLabel = '';
 
   const fmt = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
   const mainVideo = () => document.querySelector('video.html5-main-video') || [...document.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0] || null;
@@ -18,14 +18,18 @@
     return d;
   }
   function publish() {
-    if (!on || mode !== 'relay') return;
+    if (!on || mode !== 'relay') return; lastPub = Date.now();
     try {
       chrome.runtime.sendMessage({ type: 'publish', code: codeHex, data: details() }, r => {
         if (chrome.runtime.lastError || !r || !r.ok) { mode = 'offline'; tx.cycle = null; } // next cycle switches to the full URL in light
+        ready = true; // the code goes on screen only after the laptop's signed message is on the relay
       });
-    } catch (e) { mode = 'offline'; }
+    } catch (e) { mode = 'offline'; ready = true; }
   }
-  const publishSoon = () => { clearTimeout(pubTimer); pubTimer = setTimeout(publish, 250); };
+  // coalesce bursts (seeking, pause/play spam): at most one publish per second, the newest state wins.
+  // ntfy.sh allows ~60 requests then 1 per 5 s per IP, and the phone on the same Wi-Fi shares that budget.
+  let lastPub = 0;
+  const publishSoon = () => { clearTimeout(pubTimer); pubTimer = setTimeout(() => { lastPub = Date.now(); publish(); }, Math.max(250, 1000 - (Date.now() - lastPub))); };
   function watchVideo() {
     const v = mainVideo(); if (v === watched) return;
     const evs = ['play', 'pause', 'seeked', 'ratechange'];
@@ -37,11 +41,15 @@
     if (!on) return;
     watchVideo();
     if (location.href !== lastHref) { lastHref = location.href; publishSoon(); }
-    if (++tick % 60 === 0) publishSoon();
   }
   function payload() {
     if (mode === 'relay') return { kind: 'code', code, L: 4 };
-    return C.payloadFor(location.href, C.ytInfo(location.href) ? mainVideo() : null);
+    const p = C.payloadFor(location.href, C.ytInfo(location.href) ? mainVideo() : null);
+    if (p.kind !== 'url') return p;
+    // offline the URL rides in the light, which holds ~116 characters: drop the #hash, then the ?query, then the path
+    const u = new URL(p.url), tries = [p.url, u.origin + u.pathname + u.search, u.origin + u.pathname, u.origin + '/'];
+    for (const url of tries) { try { C.buildCodeword({ kind: 'url', url }); return { kind: 'url', url }; } catch (e) { } }
+    return { kind: 'url', url: u.origin + '/' };
   }
   function label(p) { const v = mainVideo(); return C.ytInfo(location.href) && v ? 'YouTube · ' + fmt(v.currentTime) : location.hostname.replace(/^www\./, ''); }
 
@@ -80,6 +88,7 @@ b{font-weight:800;letter-spacing:-.01em}
 
   function frame(now) {
     if (!on) return;
+    if (!ready) { raf = requestAnimationFrame(frame); return; } // wait for the signed relay message (or offline)
     const L = tx.levels(now);
     const iM = ctxM.createImageData(C.COLS, C.ROWS), iS = ctxS.createImageData(C.COLS, C.ROWS);
     for (let i = 0; i < C.NCELL; i++) {
@@ -94,7 +103,7 @@ b{font-weight:800;letter-spacing:-.01em}
 
   function start(a) {
     if (on) return; on = true; if (a) amp = a;
-    code = C.randomCode(); codeHex = C.hexOf(code); mode = 'relay'; lastHref = location.href; tick = 0;
+    code = C.randomCode(); codeHex = C.hexOf(code); mode = 'relay'; ready = false; lastHref = location.href; tick = 0;
     tx = new C.Transmitter(payload);
     publish(); watchVideo(); clearInterval(hk); hk = setInterval(housekeeping, 1000);
     [hostM, cvM, ctxM] = makeLayer('multiply'); [hostS, cvS, ctxS] = makeLayer('screen');
@@ -109,7 +118,7 @@ b{font-weight:800;letter-spacing:-.01em}
   }
   window.__blink = {
     toggle(want, a) { const w = want === null || want === undefined ? !on : want; w ? start(a) : stop(); return on; },
-    state() { return { on, mode, info: tx && tx.payloadInfo ? label(tx.payloadInfo) : null }; },
+    state() { return { on, mode, code: on ? codeHex : null, info: tx && tx.payloadInfo ? label(tx.payloadInfo) : null }; }, // isolated world: the page can't read this
     setAmp(a) { amp = a; },
     _step(t) { if (!on) return; cancelAnimationFrame(raf); const keep = raf; void keep; frame(t); cancelAnimationFrame(raf); }
   };

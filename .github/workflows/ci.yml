@@ -15,3 +15,9 @@ jobs:
         run: node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json'));JSON.parse(require('fs').readFileSync('app/manifest.json'))"
       - name: Tests (codec, relay, shared copies, camera simulation)
         run: node tests/test.js
+      - name: Deep tests (entropy, Reed-Solomon limits, false accepts, relay security)
+        run: node tests/deep.test.js
+      - name: Robustness matrix (4 seeds per condition)
+        run: |
+          node tests/matrix.js 4 /tmp/m.json | tee /tmp/m.txt
+          node -e "const r=require('/tmp/m.json');const bad=r.filter(x=>x.name.includes('OFF')?x.ok||x.wrong:x.ok<x.n||x.wrong);if(bad.length){console.log('FAILED',bad);process.exit(1)}"
