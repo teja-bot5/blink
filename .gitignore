@@ -8,3 +8,5 @@ android/app/assets/www/
 android/Blink.apk
 dist/
 android/app/build/
+tests/render/frames/
+tests/last-*.json

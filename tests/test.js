@@ -8,6 +8,10 @@ let fails = 0; const ok = (name, fn) => Promise.resolve().then(fn).then(() => co
     for (const [f, dirs] of [['codec.js', ['app', 'extension']], ['decoder.js', ['app']], ['relay.js', ['app', 'extension']]])
       for (const d of dirs) assert.strictEqual(fs.readFileSync(`${root}/${d}/${f}`, 'utf8'), fs.readFileSync(`${root}/shared/${f}`, 'utf8'), `${d}/${f} differs`);
   });
+  await ok('every shipped script parses (app, extension, shared)', () => {
+    const { execFileSync } = require('child_process');
+    for (const d of ['app', 'extension', 'shared']) for (const f of fs.readdirSync(`${root}/${d}`)) if (f.endsWith('.js')) execFileSync(process.execPath, ['--check', `${root}/${d}/${f}`]);
+  });
   await ok('relay code survives byte errors', () => {
     for (let i = 0; i < 300; i++) for (const L of [4, 8]) {
       const code = C.randomCode(), { cw } = C.buildCodeword({ kind: 'code', code, L });

@@ -17,11 +17,11 @@
   class Decoder {
     constructor(w, h) {
       T = C.SYM_MS; OMEGA = Math.PI / T;
-      this.w = w; this.h = h; this.frames = []; this.maxMs = 2600; this.count = 0; this.nAnalyze = 0; this.startT = 5; this.startMs = 330; this.needHits = 2; this.showHits = 6; this.stats = { analyses: 0, attempts: 0, lockAt: null };
+      this.w = w; this.h = h; this.frames = []; this.maxMs = 2600; this.count = 0; this.nAnalyze = 0; this.startT = 4; this.startMs = 280; this.needHits = 1; this.showHits = 6; this.stuckMs = 1300; this.stats = { analyses: 0, attempts: 0, lockAt: null };
       this.status = { stage: 'search', quad: null, quality: 0, progress: 0, result: null, cells: null };
       this.lastResultKey = null;
     }
-    reset() { T = C.SYM_MS; OMEGA = Math.PI / T; this.stats = { analyses: 0, attempts: 0, lockAt: null }; this.track = null; this.frames = []; this.status = { stage: 'search', quad: null, quality: 0, progress: 0, result: null, cells: null }; }
+    reset() { T = C.SYM_MS; OMEGA = Math.PI / T; this.stats = { analyses: 0, attempts: 0, lockAt: null }; this.track = null; this.lockStart = null; this.frames = []; this.status = { stage: 'search', quad: null, quality: 0, progress: 0, result: null, cells: null }; }
     // rgba: Uint8ClampedArray w*h*4
     push(rgba, tMs) {
       const n = this.w * this.h, g = new Float32Array(n), q = new Float32Array(n);
@@ -82,7 +82,22 @@
       if (mmax < 0.25) return this.lost();
       // 2) four outermost strong points, refined with the pilots' shared phase
       let cand = pts.filter(p => p.m > 0.45 * mmax);
-      const pick = arr => [p => -p.x - p.y, p => p.x - p.y, p => p.x + p.y, p => -p.x + p.y].map(fn => { let best = null; for (const p of arr) if (!best || fn(p) > fn(best)) best = p; return best; });
+      // corners by geometry, not by image diagonals (those tie when the phone is turned ~45 degrees):
+      // farthest point A, farthest from A = C, then the farthest on each side of line AC = B and D
+      const pick = arr => {
+        if (arr.length < 4) return [arr[0], arr[0], arr[0], arr[0]];
+        let mx = 0, my = 0; for (const p of arr) { mx += p.x; my += p.y; } mx /= arr.length; my /= arr.length;
+        const far = (from, f) => { let best = null, bd = -Infinity; for (const p of arr) { const d = f(p); if (d > bd) { bd = d; best = p; } } return best; };
+        const A = far(null, p => (p.x - mx) ** 2 + (p.y - my) ** 2), Cc = far(null, p => (p.x - A.x) ** 2 + (p.y - A.y) ** 2);
+        const side = p => (Cc.x - A.x) * (p.y - A.y) - (Cc.y - A.y) * (p.x - A.x);
+        let B = far(null, side), D = far(null, p => -side(p));
+        let q = [A, B, Cc, D];
+        // clockwise on screen (y down), starting from the top-left-most corner, like before
+        const area = q.reduce((s, p, i) => { const n = q[(i + 1) % 4]; return s + (p.x * n.y - n.x * p.y); }, 0);
+        if (area < 0) q = [A, D, Cc, B];
+        let k = 0; for (let i = 1; i < 4; i++) if (q[i].x + q[i].y < q[k].x + q[k].y) k = i;
+        return [0, 1, 2, 3].map(i => q[(i + k) % 4]);
+      };
       let corners = pick(cand), smax = 0;
       for (let iter = 0; iter < 2; iter++) {
         let zr = 0, zi = 0; for (const c of corners) { zr += c.re; zi += c.im; }
@@ -103,7 +118,15 @@
       const tr = this.track;
       const size = Math.hypot(ctr[2][0] - ctr[0][0], ctr[2][1] - ctr[0][1]) + Math.hypot(ctr[3][0] - ctr[1][0], ctr[3][1] - ctr[1][1]);
       const same = tr && Math.max(...ctr.map((p, i) => Math.hypot(p[0] - tr.ctr[i][0], p[1] - tr.ctr[i][1]))) < 0.14 * size;
+      const tNow = this.frames[this.frames.length - 1].t;
       this.track = { ctr, hits: same ? tr.hits + 1 : 1 };
+      if (this.track.hits >= this.needHits && this.lockStart == null) this.lockStart = tNow;
+      // watchdog: a real beam decodes within ~2 cycles of locking. If it hasn't, old frames are poisoning the
+      // buffer (a hiccup on the laptop, a jump of the hand) or the lock is wrong: keep only recent frames and relock
+      if (this.lockStart != null && tNow - this.lockStart > this.stuckMs) {
+        this.stats.unstuck = (this.stats.unstuck || 0) + 1;
+        const keep = tNow - 250; this.frames = this.frames.filter(f => f.t >= keep); return this.lost();
+      }
       if (this.track.hits < this.needHits) { if (!st.quad) st.stage = 'search'; return; }
       // decoding starts now; the UI is shown the quad only once the lock has held a little longer
       if (this.track.hits >= this.showHits) { st.quad = ctr.map(p => p.slice()); st.stage = st.stage === 'read' ? 'read' : 'lock'; }
@@ -126,7 +149,8 @@
       orients.sort((a, b) => b.pref - a.pref);
       if (st.quad) { st.cells = orients[0].centers; st.stage = 'read'; }
       const K = orients[0].vals.length;
-      const Ls = [4, 8].concat(this.nAnalyze % 3 === 0 ? C.LONG_LS : []);
+      // offline (long) frames are rare and costly to search: try one long length every 2nd analysis, in rotation
+      const Ls = [4, 8].concat(this.nAnalyze % 2 === 0 ? [C.LONG_LS[(this.nAnalyze / 2) % C.LONG_LS.length]] : []);
       for (const L of Ls) {
         if (K < L) continue;
         for (const o of orients) {
@@ -142,10 +166,10 @@
       const med = Array.from(DATA.map(c => raw[c])).sort((a, b) => a - b)[ND >> 1];
       const dead = []; for (let j = 0; j < ND; j++) { const r = raw[DATA[j]]; if (r < 0.3 * med || r > 2.2 * med) dead.push(j); }
       const nsym = C.nsymFor(L), cap = nsym - (L <= 4 ? 4 : 6);
-      for (let p = 0; p < L; p++) {
-        // symbol k sits at cycle index (k - start + p) % L
+      for (let p = 0; p < 2 * L; p++) {
+        // symbol k sits at position (k - start + p) % 2L of a double cycle whose second half is inverted
         const soft = []; for (let i = 0; i < L; i++) soft.push(new Float32Array(ND));
-        for (let k = start; k < K; k++) { const ci = (k - start + p) % L, v = vals[k]; for (let j = 0; j < ND; j++) soft[ci][j] += v[DATA[j]]; }
+        for (let k = start; k < K; k++) { const pos = (k - start + p) % (2 * L), ci = pos % L, sg = pos < L ? 1 : -1, v = vals[k]; for (let j = 0; j < ND; j++) soft[ci][j] += sg * v[DATA[j]]; }
         const cw = C.hardBytes(soft, L);
         const rel = []; for (let j = 0; j < ND; j++) { let a = 0; for (let i = 0; i < L; i++) a += Math.abs(soft[i][j]); rel.push(a); }
         const weak = [...Array(ND).keys()].filter(j => !dead.includes(j)).sort((a, b) => rel[a] - rel[b]);
@@ -155,7 +179,7 @@
           const er = [...new Set(slots.flatMap(j => C.bytesOfSlot(j, L)))];
           if (er.length > cap || tried.has(er.join())) continue; tried.add(er.join());
           this.stats.attempts++;
-          try { const out = C.parseCodeword(cw, L, er); return { out, k0: start - p }; } catch (e) { /* next */ }
+          try { const out = C.parseCodeword(cw, L, er); return { out, k0: start - (p % L) }; } catch (e) { /* next */ }
         }
       }
       return null;
@@ -248,8 +272,28 @@
       this.stats.doneAt = this.frames[this.frames.length - 1].t;
       st.result = res; return st;
     }
-    lost() { this.track = null; this.status.stage = 'search'; this.status.quad = null; this.status.progress = 0; this.status.cells = null; return this.status; }
+    lost() { this.track = null; this.lockStart = null; this.status.stage = 'search'; this.status.quad = null; this.status.progress = 0; this.status.cells = null; return this.status; }
   }
-  const api = { Decoder, homography, hApply };
+  // Scanner = the full-view decoder plus a 2x "zoom" decoder on the centre of the camera image.
+  // A far-away screen is too small for the full view; when nothing has locked after ~0.6 s the
+  // caller starts sending the centre crop too (pass zoom = null otherwise). First result wins.
+  class Scanner {
+    constructor(w, h) { this.full = new Decoder(w, h); this.zoom = new Decoder(w, h); this.reset(); }
+    reset() { this.full.reset(); this.zoom.reset(); this.t0 = null; this.zoomOn = false; this.status = this.full.status; }
+    get stats() { return Object.assign({}, this.full.stats, { zoom: this.zoomOn, zoomLock: this.zoom.stats.lockAt }); }
+    push(full, zoom, t) {
+      if (this.t0 === null) this.t0 = t;
+      const st = this.full.push(full, t);
+      const want = this.full.lockStart == null && t - this.t0 > this.zoomAfter;
+      if (want && !this.zoomOn) { this.zoomOn = true; this.zoom.reset(); }
+      if (!want && this.zoomOn) { this.zoomOn = false; this.zoom.reset(); }
+      let res = st.result;
+      if (this.zoomOn && zoom) { const sz = this.zoom.push(zoom, t); if (sz.result && !res) res = sz.result; }
+      this.status = Object.assign({}, st, { result: res, wantZoom: want });
+      return this.status;
+    }
+  }
+  Scanner.prototype.zoomAfter = 380;
+  const api = { Decoder, Scanner, homography, hApply };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BlinkDecoder = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

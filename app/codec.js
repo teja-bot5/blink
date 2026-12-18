@@ -2,6 +2,7 @@
    Screen is split into a COLS x ROWS grid. 4 corner cells are pilots (toggle every symbol),
    the other 36 cells carry one bit per symbol. A cycle is L symbols (L = 4, 8, 12 ...), with no
    sync symbol: the receiver tries every cyclic shift and Reed-Solomon + CRC pick the right one.
+   Odd cycles are inverted (period 2L), so no data cell is ever constant.
    Bytes are laid out in blocks of 4 symbols: byte j uses data cells 2*(j%18) and 2*(j%18)+1 of
    block floor(j/18), 4 bits each. L = 4 or 8 carries a 48-bit relay code; L >= 12 a full payload. */
 (function (root) {
@@ -230,12 +231,15 @@
       if (!this.cycle || k >= this.cycleStart + this.cycle.syms.length) {
         const p = Object.assign({}, this.getPayload()); this.payloadInfo = p;
         if (p.kind === 'code' && !p.L) p.L = this.deadCount() > 8 ? 8 : 4;
-        this.cycle = buildCycle(p); this.cycleStart = k;
+        this.cycle = buildCycle(p); this.cycleStart = k; this.cycleNo = (this.cycleNo || 0) + 1;
       }
       const s = this.cycle.syms[k - this.cycleStart];
       const pil = (k % 2 === 0) ? 1 : -1;
       for (const c of PILOTS) out[c] = pil;
-      for (let j = 0; j < ND; j++) { const c = DATA[j]; out[c] = this.dead[c] ? 0 : s[j]; }
+      // every other cycle is sent inverted: a cell whose bits are all equal would otherwise never change, and an
+      // unchanging cell is invisible (the receiver only sees changes, the page underneath sets the baseline)
+      const pol = this.cycleNo % 2 ? 1 : -1;
+      for (let j = 0; j < ND; j++) { const c = DATA[j]; out[c] = this.dead[c] ? 0 : pol * s[j]; }
       return out;
     }
     levels(tMs) {

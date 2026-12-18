@@ -14,6 +14,13 @@ async function toggle(tab, want) {
 }
 
 // Alt+B: the tab object comes with the command, and the command itself grants activeTab
+// one signing key per beam, kept in session storage so it survives the service worker being put to sleep
+async function signerFor(code) {
+  const k = 'sg:' + code, got = (await chrome.storage.session.get(k))[k];
+  if (got) return BlinkRelay.importSigner(got);
+  const sg = await BlinkRelay.newSigner(); await chrome.storage.session.set({ [k]: await BlinkRelay.exportSigner(sg) }); return sg;
+}
+
 chrome.commands.onCommand.addListener(async (cmd, tab) => {
   if (cmd !== 'toggle-beam') return;
   if (!tab) [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -24,7 +31,7 @@ chrome.commands.onCommand.addListener(async (cmd, tab) => {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.type === 'publish') { // from beam.js in a page
-      try { await BlinkRelay.publish(msg.code, msg.data); reply({ ok: true }); } catch (e) { reply({ ok: false, reason: String(e && e.message || e) }); }
+      try { await BlinkRelay.publish(msg.code, msg.data, null, 4000, await signerFor(msg.code)); reply({ ok: true }); } catch (e) { reply({ ok: false, reason: String(e && e.message || e) }); }
       return;
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
